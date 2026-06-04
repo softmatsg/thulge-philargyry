@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Nikodem Tomczak, Thulge Labs. All rights reserved.
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+
+# Secrets, never commit
+*.wif
+*.mnemonic
+*.seed
+.env
+wallet.json
+secrets/
+
+# bitcoinlib local wallet database
+*.db
+.bitcoinlib/
+
+# selftest artifacts, they hold a throwaway signet mnemonic and live txids
+artifacts/

@@ -1,0 +1,6 @@
+# Copyright (c) 2026 Nikodem Tomczak, Thulge Labs. All rights reserved.
+# Normalise line endings to LF in the repository.
+* text=auto eol=lf
+*.png binary
+*.tiff binary
+*.pdf binary
