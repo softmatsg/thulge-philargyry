@@ -3,7 +3,7 @@
 
 Broadcasting uses bitcoinlib's native Service and its default public providers
 for testnet, mainnet, and regtest, and a mempool style esplora endpoint for
-signet. There is no local node and there are no RPC calls, so the library rides
+signet and testnet4. There is no local node and there are no RPC calls, so the library rides
 the default public nodes and must respect their relay policies. Mainnet is gated
 hard, it is reachable only when allow_mainnet is true on the Config and confirm
 is true on this call.

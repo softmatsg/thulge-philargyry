@@ -23,10 +23,14 @@ DUST_P2WPKH_SATS = 294
 
 
 class Network(Enum):
-    """The four target networks. The value is the protocol level name."""
+    """The target networks. The value is the protocol level name.
+
+    TESTNET is testnet3, kept under its original name for compatibility.
+    """
 
     REGTEST = "regtest"
     TESTNET = "testnet"
+    TESTNET4 = "testnet4"
     SIGNET = "signet"
     MAINNET = "mainnet"
 
@@ -34,13 +38,14 @@ class Network(Enum):
     def bitcoinlib_name(self) -> str:
         """Map to the network name bitcoinlib understands.
 
-        Mainnet is named ``bitcoin``. Signet shares the testnet address format
-        and transaction parameters, so it is constructed as testnet and differs
-        only in the broadcast provider.
+        Mainnet is named ``bitcoin``. Signet and testnet4 share the testnet
+        address format and transaction parameters, so they are constructed as
+        testnet and differ only in the broadcast provider.
         """
         return {
             Network.REGTEST: "regtest",
             Network.TESTNET: "testnet",
+            Network.TESTNET4: "testnet",
             Network.SIGNET: "testnet",
             Network.MAINNET: "bitcoin",
         }[self]
@@ -65,6 +70,7 @@ class Codec(Enum):
 _ENDPOINTS: dict[Network, str] = {
     Network.REGTEST: "http://localhost:3002",
     Network.TESTNET: "https://blockstream.info/testnet/api",
+    Network.TESTNET4: "https://mempool.space/testnet4/api",
     Network.SIGNET: "https://mempool.space/signet/api",
     Network.MAINNET: "https://blockstream.info/api",
 }

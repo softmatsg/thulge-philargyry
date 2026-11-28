@@ -3,7 +3,8 @@
 
 Two backends sit behind one interface. For testnet, mainnet, and regtest the
 fetch goes through bitcoinlib's native Service and its default public providers.
-For signet the fetch goes through a mempool style esplora REST endpoint. An
+For signet and testnet4 the fetch goes through a mempool style esplora REST
+endpoint. An
 explicit ``esplora_url`` on the Config forces the esplora backend for any
 network. Both backends return the same plain data so the decoder never sees
 which one was used. All values are in satoshis.
@@ -45,9 +46,14 @@ class FetchedTx:
         return [o for o in self.outputs if o.address == address]
 
 
+# Networks bitcoinlib's default providers do not serve, always fetched through
+# a mempool style esplora endpoint.
+_ESPLORA_NETWORKS = frozenset({Network.SIGNET, Network.TESTNET4})
+
+
 def _use_esplora(cfg: Config) -> bool:
     """True when the esplora backend should serve this configuration."""
-    return cfg.network is Network.SIGNET or cfg.esplora_url is not None
+    return cfg.network in _ESPLORA_NETWORKS or cfg.esplora_url is not None
 
 
 def _esplora_base(cfg: Config) -> str:

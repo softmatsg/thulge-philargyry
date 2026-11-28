@@ -28,6 +28,7 @@ WIF_ENV_VAR = "PHILARGYRY_WIF"
 _COIN_TYPE = {
     Network.MAINNET: 0,
     Network.TESTNET: 1,
+    Network.TESTNET4: 1,
     Network.SIGNET: 1,
     Network.REGTEST: 1,
 }

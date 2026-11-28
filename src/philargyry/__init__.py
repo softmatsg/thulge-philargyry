@@ -6,7 +6,7 @@ nLockTime packing, image transforms, estimation) contain no network or disk IO.
 The IO touching parts take a Config and return plain data or a transaction.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 from .broadcast import broadcast, status
 from .config import Codec, Config, Network

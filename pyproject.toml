@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Nikodem Tomczak, Thulge Labs. All rights reserved.
 [project]
 name = "philargyry"
-version = "1.0.0"
+version = "1.1.0"
 description = "Encode a compressed bilevel image into the satoshi value field of spendable P2WPKH outputs, decode it from a transaction id, and transfer it by recreating the values."
 readme = "README.md"
 requires-python = "==3.12.*"
@@ -9,8 +9,11 @@ license = { text = "MIT" }
 authors = [{ name = "Nikodem Tomczak", email = "softmatsg@gmail.com" }]
 dependencies = [
     "bitcoinlib==0.6.15",
-    "pillow>=10.4.0",
+    # bitcoinlib 0.6.15 imports fastecdsa._ecdsa, removed in fastecdsa 4.
+    "fastecdsa>=3,<4; sys_platform != 'win32'",
+    "pillow>=13.0.0",
     "requests>=2.32.0",
+    "urllib3>=2.8.0",
 ]
 
 [project.scripts]
