@@ -13,13 +13,35 @@ import os
 from dataclasses import dataclass
 from enum import Enum
 
-from .errors import PriceMissingError
+from .errors import NonStandardError, PriceMissingError
 
 PRICE_ENV_VAR = "PHILARGYRY_BTC_USD"
 
 # The relay dust floor for a native segwit P2WPKH output, in satoshis. An output
 # at or above this value is not dust and will relay.
 DUST_P2WPKH_SATS = 294
+
+# The relay dust floor per output script type, Bitcoin Core's rule at its default
+# 3 sat/vB dust relay fee. A change or sweep output takes the floor of its own
+# address type, a taproot change output of 294 sat would not relay.
+DUST_BY_SCRIPT_TYPE = {"p2wpkh": 294, "p2tr": 330, "p2wsh": 330, "p2sh": 540, "p2pkh": 546}
+
+# Below 1 sat/vB many nodes still drop a transaction, so it may never confirm.
+DEFAULT_MIN_FEE_RATE = 1.0
+
+
+def dust_floor(address: str) -> int:
+    """The smallest relayable output value for an address, by its script type.
+
+    Raises:
+        NonStandardError: when the address type has no standard dust floor.
+    """
+    from bitcoinlib.keys import Address
+
+    script_type = Address.parse(address).script_type
+    if script_type not in DUST_BY_SCRIPT_TYPE:
+        raise NonStandardError(f"No standard dust floor for a {script_type} address.")
+    return DUST_BY_SCRIPT_TYPE[script_type]
 
 
 class Network(Enum):
@@ -91,6 +113,7 @@ class Config:
     codec: Codec = Codec.G4
     magic: int = 0x50  # 'P'
     fee_rate: float = 2.0  # satoshis per virtual byte, override per call
+    min_fee_rate: float = DEFAULT_MIN_FEE_RATE  # builds below this rate are refused
     esplora_url: str | None = None  # resolved from network when None
     btc_usd: float | None = None  # read from PHILARGYRY_BTC_USD when None
     allow_mainnet: bool = False  # hard gate, must be true to touch mainnet

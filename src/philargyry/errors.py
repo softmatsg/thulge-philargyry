@@ -16,6 +16,10 @@ class DustError(PhilargyryError):
     """An output value sits below the relay dust floor for its script type."""
 
 
+class FeeRateError(PhilargyryError):
+    """The fee rate is below the configured minimum, the transaction may never relay."""
+
+
 class SizeCeilingError(PhilargyryError):
     """A transaction exceeds the relay policy size ceiling in virtual bytes."""
 

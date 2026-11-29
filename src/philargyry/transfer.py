@@ -23,13 +23,13 @@ import math
 
 from bitcoinlib.transactions import Transaction
 
-from .config import DUST_P2WPKH_SATS, Codec, Config
-from .errors import PhilargyryError
+from .config import Codec, Config, dust_floor
+from .errors import DustError, PhilargyryError
 from .estimate import tx_vsize
 from .fetch import fetch_tx
 from .locktime import unpack_locktime
 from .models import Utxo
-from .tx import BuiltTx, _add_input
+from .tx import BuiltTx, _add_input, check_change
 
 
 def _source_data_inputs(
@@ -103,7 +103,12 @@ def build_transfer(
 
     Raises:
         PhilargyryError: when no source data is found or funding is insufficient.
+        DustError: when the change would be dust for the change address type.
+        FeeRateError: when the fee rate is below cfg.min_fee_rate.
     """
+    from .validate import check_fee_rate  # validate imports the tx module
+
+    check_fee_rate(cfg.fee_rate, cfg)
     data_inputs, source_values, locktime = _source_data_inputs(
         source_txid, source_canvas_address, cfg
     )
@@ -115,7 +120,7 @@ def build_transfer(
         funding_utxos, n_data=n_data, n_outputs=n_data + 1, cfg=cfg
     )
     change = funding_total - fee
-    keep_change = change >= DUST_P2WPKH_SATS
+    check_change(change, change_address)
 
     tx = Transaction(network=cfg.network.bitcoinlib_name, witness_type="segwit", locktime=locktime)
     for utxo in data_inputs:  # data inputs first
@@ -124,11 +129,8 @@ def build_transfer(
         _add_input(tx, utxo)
     for value in source_values:  # recreate the value vector in order
         tx.add_output(value=value, address=recipient_canvas_address)
-    if keep_change:
+    if change > 0:
         tx.add_output(value=change, address=change_address)
-    else:
-        fee = funding_total
-        change = 0
 
     return BuiltTx(
         tx=tx,
@@ -174,16 +176,22 @@ def sweep(
         A BuiltTx with a single destination output, unsigned.
 
     Raises:
-        PhilargyryError: when the swept amount would be dust after the fee.
+        DustError: when the swept amount would be dust for the destination type.
+        FeeRateError: when the fee rate is below cfg.min_fee_rate.
     """
+    from .validate import check_fee_rate  # validate imports the tx module
+
+    check_fee_rate(cfg.fee_rate, cfg)
     data_inputs, source_values, _ = _source_data_inputs(source_txid, source_canvas_address, cfg)
     inputs = data_inputs + list(funding_utxos)
     total_in = sum(u.value for u in inputs)
     fee = math.ceil(tx_vsize(len(inputs), 1) * cfg.fee_rate)
     out_value = total_in - fee
-    if out_value < DUST_P2WPKH_SATS:
-        raise PhilargyryError(
-            f"Swept amount {out_value} sat is below the dust floor after a {fee} sat fee."
+    floor = dust_floor(destination_address)
+    if out_value < floor:
+        raise DustError(
+            f"Swept amount {out_value} sat is below the {floor} sat dust floor for the "
+            f"destination address type after a {fee} sat fee."
         )
 
     tx = Transaction(network=cfg.network.bitcoinlib_name, witness_type="segwit", locktime=0)

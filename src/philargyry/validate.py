@@ -19,6 +19,7 @@ from .config import DUST_P2WPKH_SATS, Config
 from .encode import value_bounds
 from .errors import (
     DustError,
+    FeeRateError,
     LockTimeRangeError,
     NonStandardError,
     PhilargyryError,
@@ -52,8 +53,11 @@ class ValidationReport:
     magic: int
     codec_id: int
     side: int
+    fee_rate: float  # paid, fee over the modelled virtual size, sat/vB
+    min_fee_rate: float
 
     dust_ok: bool
+    fee_rate_ok: bool
     size_ok: bool
     p2wpkh_only_ok: bool
     locktime_ok: bool
@@ -66,6 +70,7 @@ class ValidationReport:
         """True when every applicable check passes."""
         checks = [
             self.dust_ok,
+            self.fee_rate_ok,
             self.size_ok,
             self.p2wpkh_only_ok,
             self.locktime_ok,
@@ -83,7 +88,8 @@ class ValidationReport:
             f"locked {self.locked_sats} sat, fee {self.fee_sats} sat, "
             f"min output {self.min_output_value} sat",
             f"nLockTime magic 0x{self.magic:02X}, codec {self.codec_id}, side {self.side}",
-            f"dust_ok {self.dust_ok}, size_ok {self.size_ok}, "
+            f"fee rate {self.fee_rate:.2f} sat/vB, minimum {self.min_fee_rate:g} sat/vB",
+            f"dust_ok {self.dust_ok}, fee_rate_ok {self.fee_rate_ok}, size_ok {self.size_ok}, "
             f"p2wpkh_only_ok {self.p2wpkh_only_ok}, locktime_ok {self.locktime_ok}, "
             f"change_not_canvas_ok {self.change_not_canvas_ok}, range_ok {self.range_ok}",
         ]
@@ -98,13 +104,18 @@ class ValidationReport:
         """Raise the typed error for the first failing check, loudly.
 
         Raises:
-            DustError, SizeCeilingError, NonStandardError, LockTimeRangeError, or
-            PhilargyryError depending on which check failed.
+            DustError, FeeRateError, SizeCeilingError, NonStandardError,
+            LockTimeRangeError, or PhilargyryError depending on which check failed.
         """
         if not self.dust_ok:
             raise DustError(
                 f"An output value {self.min_output_value} sat is below the "
                 f"{DUST_P2WPKH_SATS} sat dust floor."
+            )
+        if not self.fee_rate_ok:
+            raise FeeRateError(
+                f"The fee rate {self.fee_rate:.2f} sat/vB is below the minimum of "
+                f"{self.min_fee_rate:g} sat/vB. Many nodes would not relay it."
             )
         if not self.size_ok:
             raise SizeCeilingError(
@@ -133,6 +144,19 @@ class ValidationReport:
             )
 
 
+def check_fee_rate(fee_rate: float, cfg: Config) -> None:
+    """Refuse a fee rate below the configured minimum, before anything is built.
+
+    Raises:
+        FeeRateError: when ``fee_rate`` is below ``cfg.min_fee_rate``.
+    """
+    if not fee_rate >= cfg.min_fee_rate:  # also refuses NaN
+        raise FeeRateError(
+            f"The fee rate {fee_rate:g} sat/vB is below the minimum of "
+            f"{cfg.min_fee_rate:g} sat/vB. Many nodes would not relay it."
+        )
+
+
 def _is_p2wpkh(output: object) -> bool:
     """True when a bitcoinlib output is a native segwit P2WPKH output."""
     return getattr(output, "script_type", None) == "p2wpkh"
@@ -158,6 +182,8 @@ def validate(built: BuiltTx, *, cfg: Config) -> ValidationReport:
     magic, codec_id, side = unpack_locktime(built.locktime)
 
     dust_ok = min_output_value >= DUST_P2WPKH_SATS
+    fee_rate = built.fee_sats / vsize if vsize else 0.0
+    fee_rate_ok = fee_rate >= cfg.min_fee_rate
     size_ok = vsize <= RELAY_VSIZE_CEILING
     p2wpkh_only_ok = all(_is_p2wpkh(o) for o in outputs)
 
@@ -202,7 +228,10 @@ def validate(built: BuiltTx, *, cfg: Config) -> ValidationReport:
         magic=magic,
         codec_id=codec_id,
         side=side,
+        fee_rate=fee_rate,
+        min_fee_rate=cfg.min_fee_rate,
         dust_ok=dust_ok,
+        fee_rate_ok=fee_rate_ok,
         size_ok=size_ok,
         p2wpkh_only_ok=p2wpkh_only_ok,
         locktime_ok=locktime_ok,

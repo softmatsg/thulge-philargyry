@@ -19,9 +19,9 @@ from dataclasses import dataclass, field
 
 from bitcoinlib.transactions import Transaction
 
-from .config import DUST_P2WPKH_SATS, Codec, Config
+from .config import Codec, Config, dust_floor
 from .encode import blob_to_values
-from .errors import PhilargyryError
+from .errors import DustError, PhilargyryError
 from .estimate import mint_vsize
 from .image import compress, ingest, to_bilevel_square
 from .locktime import pack_locktime
@@ -85,6 +85,26 @@ def _select_funding(
         index += 1
 
 
+def check_change(change: int, change_address: str) -> None:
+    """Refuse change that would be dust for its own address type.
+
+    Zero change means no change output and is fine. Anything between zero and
+    the floor of the change address's script type would not relay, and is
+    refused rather than quietly handed to the miner, so the caller can pick
+    funding that leaves real change.
+
+    Raises:
+        DustError: when the change is positive but below its dust floor.
+    """
+    floor = dust_floor(change_address)
+    if 0 < change < floor:
+        raise DustError(
+            f"Change of {change} sat is below the {floor} sat dust floor for this change "
+            f"address type. Fund with at least {floor - change} sat more, or with "
+            f"{change} sat less so no change is left."
+        )
+
+
 def _add_input(tx: Transaction, utxo: Utxo) -> None:
     """Add one P2WPKH input by reference, with no key, for later signing."""
     tx.add_input(
@@ -124,7 +144,12 @@ def build_mint(
 
     Raises:
         PhilargyryError: when funding is insufficient.
+        DustError: when the change would be dust for the change address type.
+        FeeRateError: when the fee rate is below cfg.min_fee_rate.
     """
+    from .validate import check_fee_rate  # validate imports this module
+
+    check_fee_rate(cfg.fee_rate, cfg)
     img = to_bilevel_square(ingest(image_path), side)
     blob, side = compress(img, cfg.codec)
     values = blob_to_values(blob, offset=cfg.offset, chunk_size=cfg.chunk_size)
@@ -135,19 +160,15 @@ def build_mint(
         funding_utxos, required_without_fee=locked, output_count_for_fee=len(values), cfg=cfg
     )
     change = funding_total - locked - fee
-    keep_change = change >= DUST_P2WPKH_SATS
+    check_change(change, change_address)
 
     tx = Transaction(network=cfg.network.bitcoinlib_name, witness_type="segwit", locktime=locktime)
     for utxo in selected:
         _add_input(tx, utxo)
     for value in values:
         tx.add_output(value=value, address=canvas_address)
-    if keep_change:
+    if change > 0:
         tx.add_output(value=change, address=change_address)
-    else:
-        # Change below the dust floor is absorbed into the fee rather than created.
-        fee = funding_total - locked
-        change = 0
 
     return BuiltTx(
         tx=tx,

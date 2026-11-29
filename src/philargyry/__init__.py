@@ -15,6 +15,7 @@ from .encode import blob_to_values, value_bounds, values_to_blob
 from .errors import (
     CapacityError,
     DustError,
+    FeeRateError,
     LockTimeRangeError,
     MainnetGateError,
     NonStandardError,
@@ -91,6 +92,7 @@ __all__ = [
     # errors
     "PhilargyryError",
     "DustError",
+    "FeeRateError",
     "SizeCeilingError",
     "NonStandardError",
     "LockTimeRangeError",
